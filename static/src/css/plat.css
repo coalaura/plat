@@ -465,16 +465,41 @@ textarea {
 	text-overflow: ellipsis;
 }
 
-.zone-cloudflare {
+.zone-source-icon {
 	flex-shrink: 0;
-	width: 20px;
-	height: 14px;
+	width: 16px;
+	height: 11px;
+	margin-left: auto;
 }
 
 .records {
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
+}
+
+.records .panel-head {
+	flex-wrap: wrap;
+}
+
+.records .panel-title {
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.records .actions {
+	max-width: 100%;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.cloudflare-sync {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 }
 
 .dyndns {

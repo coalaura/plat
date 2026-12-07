@@ -2510,18 +2510,6 @@ function createZones() {
 
 	actions.append(add);
 
-	if (activeZoneIsLocal()) {
-		const remove = make("button", "ghost", "danger");
-
-		remove.type = "button";
-		remove.textContent = "Delete";
-		remove.disabled = isUiLocked();
-
-		remove.addEventListener("click", onDeleteZoneClick);
-
-		actions.append(remove);
-	}
-
 	if (state.cloudflare) {
 		const refresh = make("button", "ghost");
 
@@ -2550,16 +2538,15 @@ function createZones() {
 		button.title = `${zoneDisplay(zoneName)} (${zoneId})`;
 		button.addEventListener("click", () => onZoneClick(zoneId));
 
-		if (state.cloudflareZones[zoneId]) {
-			const icon = make("img", "zone-cloudflare");
+		const cloudflare = Boolean(state.cloudflareZones[zoneId]),
+			icon = make("img", "zone-source-icon");
 
-			icon.src = "/cloudflare.svg";
-			icon.alt = "Cloudflare synced";
-			icon.title = "Cloudflare synced zone";
-			icon.width = 20;
-			icon.height = 14;
-			button.append(icon);
-		}
+		icon.src = cloudflare ? "/cloudflare.svg" : "/local.svg";
+		icon.alt = cloudflare ? "Cloudflare synced" : "Local";
+		icon.title = cloudflare ? "Cloudflare synced zone" : "Local zone";
+		icon.width = 16;
+		icon.height = 11;
+		button.append(icon);
 
 		list.append(button);
 	}
@@ -3005,7 +2992,7 @@ function createRecords() {
 		top = make("div", "panel-head"),
 		title = make("h2", "panel-title"),
 		actions = make("div", "actions"),
-		sync = make("button", "ghost"),
+		sync = make("button", "ghost", "cloudflare-sync"),
 		dnssec = make("button", "ghost"),
 		add = make("button", "button"),
 		tableWrap = make("div", "table-wrap"),
@@ -3017,12 +3004,23 @@ function createRecords() {
 	const recordsBusy = state.loadingRecords || state.syncingRecords || state.savingRecord || Boolean(state.deletingRecordId) || isUiLocked();
 
 	title.textContent = state.activeZone ? `${zoneDisplay(activeZoneName())} records` : "Records";
+	title.title = title.textContent;
 
 	sync.type = "button";
-	sync.textContent = state.syncingRecords ? "Synchronizing..." : state.loadingRecords ? "Loading..." : "Sync from Cloudflare";
+	sync.textContent = state.syncingRecords ? "Synchronizing..." : state.loadingRecords ? "Loading..." : "Sync";
+	sync.title = "Sync from Cloudflare";
+
+	const syncIcon = make("img");
+
+	syncIcon.src = "/cloudflare.svg";
+	syncIcon.alt = "Cloudflare";
+	syncIcon.width = 16;
+	syncIcon.height = 11;
+	sync.prepend(syncIcon, " ");
 
 	add.type = "button";
-	add.textContent = state.savingRecord ? "Saving..." : "New record";
+	add.textContent = state.savingRecord ? "Saving..." : "New";
+	add.title = "New record";
 
 	sync.disabled = !state.activeZone || recordsBusy;
 	add.disabled = !state.activeZone || recordsBusy;
@@ -3035,6 +3033,18 @@ function createRecords() {
 
 	dnssec.addEventListener("click", openDNSSECModal);
 	add.addEventListener("click", onNewRecordClick);
+
+	if (activeZoneIsLocal()) {
+		const remove = make("button", "ghost", "danger");
+
+		remove.type = "button";
+		remove.textContent = "Delete zone";
+		remove.disabled = recordsBusy;
+
+		remove.addEventListener("click", onDeleteZoneClick);
+
+		actions.append(remove);
+	}
 
 	if (state.cloudflare && !activeZoneIsLocal()) {
 		actions.append(sync);
@@ -3373,6 +3383,7 @@ function renderRecords() {
 	}
 
 	ensureAuthedLayout();
+	updateZoneSelectionAvailability();
 
 	const scrollPosition = saveScrollPosition(ui.recordsSlot, ".table-wrap"),
 		zoneId = state.activeZone;
