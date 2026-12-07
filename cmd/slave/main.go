@@ -61,7 +61,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	data, err := storage.LoadReplica(CheckpointPath)
+	data, err := storage.LoadReplica(CheckpointPath, config.DNS.LocalAutoTTL)
 	if err != nil {
 		return err
 	}

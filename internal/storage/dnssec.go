@@ -304,7 +304,7 @@ func (s *Storage) ConfigureDNSSEC(ctx context.Context, id string, request DNSSEC
 	if config.Enabled && config.Provider == "plat" {
 		var snapshot *SignedZone
 
-		snapshot, err = buildSignedZone(zone.Name, zone.Records, config, zone.nextSerial(), time.Now())
+		snapshot, err = buildSignedZone(zone.Name, zone.Records, config, zone.nextSerial(), time.Now(), s.localAutoTTL)
 		if err != nil {
 			return DNSSECDetails{}, err
 		}
@@ -415,7 +415,7 @@ func (z *Zone) nextSerial() uint32 {
 	return max(z.serial+1, uint32(time.Now().Unix()))
 }
 
-func (z *Zone) validateSignedChange(record *Record, removed string) error {
+func (z *Zone) validateSignedChange(record *Record, removed string, localAutoTTL uint32) error {
 	if z.dnssec == nil || !z.dnssec.Enabled || z.dnssec.Provider != "plat" {
 		return nil
 	}
@@ -432,7 +432,7 @@ func (z *Zone) validateSignedChange(record *Record, removed string) error {
 		records[record.ID] = record
 	}
 
-	_, err := buildSignedZone(z.Name, records, z.dnssec, z.nextSerial(), time.Now())
+	_, err := buildSignedZone(z.Name, records, z.dnssec, z.nextSerial(), time.Now(), localAutoTTL)
 	return err
 }
 
@@ -456,12 +456,12 @@ func normalizeNameservers(nameservers []string) ([]string, error) {
 	return normalized, nil
 }
 
-func buildSignedZone(name string, records map[string]*Record, config *DNSSECConfig, serial uint32, now time.Time) (*SignedZone, error) {
+func buildSignedZone(name string, records map[string]*Record, config *DNSSECConfig, serial uint32, now time.Time, localAutoTTL uint32) (*SignedZone, error) {
 	settings := dnssec.Config{
 		Nameservers: config.Nameservers,
 		Key:         config.key,
 		Signer:      config.signer,
 	}
 
-	return dnssec.BuildZone(name, records, &settings, serial, now)
+	return dnssec.BuildZone(name, records, &settings, serial, now, localAutoTTL)
 }

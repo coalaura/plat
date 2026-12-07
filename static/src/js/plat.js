@@ -93,6 +93,7 @@ const state = {
 	authenticated: false,
 	cloudflare: false,
 	cloudflareZones: {},
+	localAutoTTL: 600,
 	zones: {},
 	activeZone: "",
 	records: [],
@@ -953,6 +954,7 @@ async function loadZoneInfo() {
 
 	state.authenticated = Boolean(info?.authenticated);
 	state.cloudflare = Boolean(info?.cloudflare);
+	state.localAutoTTL = info?.local_auto_ttl ?? 600;
 
 	const zones = info?.zones;
 
@@ -1967,13 +1969,29 @@ function openRecordModal(currentRecord) {
 
 	ttlTitle.textContent = "TTL (seconds)";
 
-	ttlHint.textContent = "Stored as integer seconds. Use 1 for auto.";
-
 	ttlInput.type = "number";
 	ttlInput.min = "1";
 	ttlInput.step = "1";
 	ttlInput.name = "ttl";
 	ttlInput.value = String(currentRecord?.ttl || 1);
+
+	const updateTTLHint = () => {
+		ttlHint.textContent = "Use 1 for auto.";
+
+		if (ttlInput.value === "" || !ttlInput.validity.valid) {
+			return;
+		}
+
+		const ttl = Number(ttlInput.value),
+			auto = ttl === 1,
+			effectiveTTL = auto && activeZoneIsLocal() ? state.localAutoTTL : ttl,
+			display = auto && !activeZoneIsLocal() ? "1 (auto, Cloudflare)" : `${effectiveTTL}s`;
+
+		ttlHint.textContent = `Use 1 for auto. Effective TTL: ${display}.`;
+	};
+
+	ttlInput.addEventListener("input", updateTTLHint);
+	updateTTLHint();
 
 	ttlField.append(ttlTitle, ttlInput, ttlHint);
 

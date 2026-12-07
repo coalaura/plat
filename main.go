@@ -110,6 +110,7 @@ func main() {
 			"cloudflare":       storage.Client() != nil,
 			"zones":            zones,
 			"cloudflare_zones": cloudflareZones,
+			"local_auto_ttl":   config.DNS.LocalAutoTTL,
 		})
 	})
 

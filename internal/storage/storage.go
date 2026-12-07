@@ -19,21 +19,22 @@ import (
 const RecordsFile = "data/records.yml"
 
 type Storage struct {
-	mx          sync.RWMutex
-	commitMu    sync.Mutex
-	fx          sync.Mutex
-	dmx         sync.RWMutex
-	client      *CloudflareClient
-	logDB       *sql.DB
-	zones       map[string]*Zone
-	dyndnsUsers map[string]*DynDNSUser
-	epoch       string
-	sequence    uint64
-	subscribers map[*Subscription]struct{}
-	path        string
-	readOnly    bool
-	ready       bool
-	persist     func(string, []byte) error
+	mx           sync.RWMutex
+	commitMu     sync.Mutex
+	fx           sync.Mutex
+	dmx          sync.RWMutex
+	client       *CloudflareClient
+	logDB        *sql.DB
+	zones        map[string]*Zone
+	dyndnsUsers  map[string]*DynDNSUser
+	epoch        string
+	sequence     uint64
+	subscribers  map[*Subscription]struct{}
+	path         string
+	readOnly     bool
+	ready        bool
+	localAutoTTL uint32
+	persist      func(string, []byte) error
 }
 
 var (
@@ -211,7 +212,7 @@ func (s *Storage) setRecordLocked(zoneID string, zone *Zone, record *Record) err
 		return err
 	}
 
-	err = zone.validateSignedChange(record, "")
+	err = zone.validateSignedChange(record, "", s.localAutoTTL)
 	if err != nil {
 		return err
 	}
@@ -267,7 +268,7 @@ func (s *Storage) UnsetRecord(zoneID, recordID string) error {
 		return errors.New("record not found")
 	}
 
-	err := zone.validateSignedChange(nil, recordID)
+	err := zone.validateSignedChange(nil, recordID, s.localAutoTTL)
 	if err != nil {
 		return err
 	}
@@ -390,7 +391,7 @@ func (s *Storage) FetchRecords(zoneID string) error {
 
 	zone.serial = zone.nextSerial()
 	if zone.dnssec != nil && zone.dnssec.Enabled && zone.dnssec.Provider == "plat" {
-		_, err = buildSignedZone(zone.Name, zone.Records, zone.dnssec, zone.serial, time.Now())
+		_, err = buildSignedZone(zone.Name, zone.Records, zone.dnssec, zone.serial, time.Now(), s.localAutoTTL)
 		if err != nil {
 			return err
 		}
@@ -404,8 +405,8 @@ func (s *Storage) Store() error {
 	return nil
 }
 
-func LoadStorage(token string) (*Storage, error) {
-	storage, err := LoadMaster(RecordsFile)
+func LoadStorage(token string, localAutoTTL uint32) (*Storage, error) {
+	storage, err := LoadMaster(RecordsFile, localAutoTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -427,8 +428,8 @@ func LoadStorage(token string) (*Storage, error) {
 	return storage, nil
 }
 
-func LoadMaster(path string) (*Storage, error) {
-	storage := NewStorage(path)
+func LoadMaster(path string, localAutoTTL uint32) (*Storage, error) {
+	storage := NewStorage(path, localAutoTTL)
 
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -469,15 +470,16 @@ func LoadMaster(path string) (*Storage, error) {
 	return storage, nil
 }
 
-func NewStorage(path string) *Storage {
+func NewStorage(path string, localAutoTTL uint32) *Storage {
 	return &Storage{
-		zones:       make(map[string]*Zone),
-		dyndnsUsers: make(map[string]*DynDNSUser),
-		subscribers: make(map[*Subscription]struct{}),
-		epoch:       randomID(),
-		path:        path,
-		ready:       true,
-		persist:     WriteAtomic,
+		zones:        make(map[string]*Zone),
+		dyndnsUsers:  make(map[string]*DynDNSUser),
+		subscribers:  make(map[*Subscription]struct{}),
+		epoch:        randomID(),
+		path:         path,
+		ready:        true,
+		localAutoTTL: localAutoTTL,
+		persist:      WriteAtomic,
 	}
 }
 

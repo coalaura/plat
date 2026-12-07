@@ -135,8 +135,8 @@ func (s *Storage) replicaZones(snapshot Snapshot) (map[string]*Zone, error) {
 	return zones, nil
 }
 
-func LoadReplica(path string) (*Storage, error) {
-	storage := NewStorage(path)
+func LoadReplica(path string, localAutoTTL uint32) (*Storage, error) {
+	storage := NewStorage(path, localAutoTTL)
 	storage.readOnly = true
 	storage.ready = false
 

@@ -48,6 +48,11 @@ func (c *Config) Validate() error {
 	}
 
 	// dns
+	err := c.DNS.Validate()
+	if err != nil {
+		return err
+	}
+
 	if c.DNS.Domain != "" {
 		domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(c.DNS.Domain), "."))
 		if !validDNSDomain(domain) {
@@ -108,6 +113,7 @@ func (e *Config) Store() error {
 		"$.dns.enabled":         {yaml.HeadComment(fmt.Sprintf(" enable built-in dns server (default: %v)", def.DNS.Enabled))},
 		"$.dns.port":            {yaml.HeadComment(fmt.Sprintf(" dns server port (default: %v)", def.DNS.Port))},
 		"$.dns.allow_any_query": {yaml.HeadComment(" allow ANY queries; disabled by default to limit amplification")},
+		"$.dns.local_auto_ttl":  {yaml.HeadComment(fmt.Sprintf(" local TTL in seconds for records set to auto (default: %v)", def.DNS.LocalAutoTTL))},
 		"$.dns.domain":          {yaml.HeadComment(" optional hostname reserved for DoH; all other HTTP requests on this host are rejected")},
 		"$.dns.fallback_ip":     {yaml.HeadComment(fmt.Sprintf(" optional ip fallback resolver for unknown queries (default: %q)", def.DNS.FallbackIP))},
 		"$.dns.fallback_https":  {yaml.HeadComment(fmt.Sprintf(" optional DoH (DNS-over-HTTPS) fallback resolver (default: %q)", def.DNS.FallbackHTTPS))},
@@ -133,6 +139,7 @@ func NewDefaultConfig() Config {
 			Config: dnsserver.Config{
 				Enabled:       true,
 				Port:          531,
+				LocalAutoTTL:  dnsserver.DefaultLocalAutoTTL,
 				FallbackIP:    "9.9.9.9",
 				FallbackHTTPS: "https://dns.quad9.net/dns-query",
 			},

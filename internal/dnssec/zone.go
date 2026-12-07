@@ -299,7 +299,7 @@ func (z *SignedZone) appendProof(message *dns.Msg, name string) {
 	message.Ns = appendSignedSet(message.Ns, z.Nodes[owner].Sets[dns.TypeNSEC], owner, true)
 }
 
-func BuildZone[Record interface{ GetRR() dns.RR }](name string, records map[string]Record, config *Config, serial uint32, now time.Time) (*SignedZone, error) {
+func BuildZone[Record interface{ GetRR() dns.RR }](name string, records map[string]Record, config *Config, serial uint32, now time.Time, localAutoTTL uint32) (*SignedZone, error) {
 	if config.Key == nil || config.Signer == nil {
 		return nil, errors.New("DNSSEC signing key unavailable")
 	}
@@ -356,6 +356,11 @@ func BuildZone[Record interface{ GetRR() dns.RR }](name string, records map[stri
 		copy := dns.Copy(rr)
 
 		copy.Header().Name = owner
+
+		// Resolve the auto marker before signing so RRSIGs cover the effective TTL.
+		if copy.Header().Ttl == 1 {
+			copy.Header().Ttl = localAutoTTL
+		}
 
 		addZoneRecord(zone.Glue, copy)
 	}

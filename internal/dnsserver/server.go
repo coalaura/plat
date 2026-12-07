@@ -17,12 +17,16 @@ import (
 	"github.com/miekg/dns"
 )
 
-const dohTimeout = 8 * time.Second
+const (
+	dohTimeout          = 8 * time.Second
+	DefaultLocalAutoTTL = 600
+)
 
 type Config struct {
 	Enabled       bool   `yaml:"enabled"`
 	Port          int    `yaml:"port"`
 	AllowANYQuery bool   `yaml:"allow_any_query"`
+	LocalAutoTTL  uint32 `yaml:"local_auto_ttl"`
 	FallbackIP    string `yaml:"fallback_ip"`
 	FallbackHTTPS string `yaml:"fallback_https"`
 }
@@ -55,6 +59,14 @@ type DoHRequest struct {
 }
 
 var log = plain.New(plain.WithDate(plain.RFC3339Local))
+
+func (c Config) Validate() error {
+	if c.LocalAutoTTL > 1<<31-1 {
+		return fmt.Errorf("dns.local_auto_ttl must be 0-2147483647 seconds, got %d", c.LocalAutoTTL)
+	}
+
+	return nil
+}
 
 func NewDoHHTTPClient() *http.Client {
 	return &http.Client{

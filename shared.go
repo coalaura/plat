@@ -24,7 +24,7 @@ var (
 )
 
 func LoadStorage(config *Config) (*Storage, error) {
-	return storage.LoadStorage(config.Cloudflare.Token)
+	return storage.LoadStorage(config.Cloudflare.Token, config.DNS.LocalAutoTTL)
 }
 
 func NewDNSServer(config *Config, data *Storage) *DNSServer {

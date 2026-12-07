@@ -27,11 +27,16 @@ func (c *Config) Prepare() error {
 }
 
 func (c *Config) Validate() error {
+	err := c.DNS.Validate()
+	if err != nil {
+		return err
+	}
+
 	if c.Master.Address == "" {
 		return errors.New("set master.address to the master's existing http:// or https:// base URL in slave.yml, then restart")
 	}
 
-	err := c.Master.ValidateAddress()
+	err = c.Master.ValidateAddress()
 	if err != nil {
 		return err
 	}
@@ -67,6 +72,7 @@ func LoadConfig() (Config, error) {
 		DNS: dnsserver.Config{
 			Enabled:       true,
 			Port:          53,
+			LocalAutoTTL:  dnsserver.DefaultLocalAutoTTL,
 			FallbackIP:    "9.9.9.9",
 			FallbackHTTPS: "https://dns.quad9.net/dns-query",
 		},

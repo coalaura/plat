@@ -50,7 +50,7 @@ func (s *Storage) LookupDNS(request *dns.Msg) (*dns.Msg, bool, error) {
 	if config != nil && config.Enabled {
 		now := time.Now()
 		if matched.signed == nil || !now.Before(matched.signed.RenewAt) {
-			snapshot, err := buildSignedZone(matched.Name, matched.Records, config, matched.serial, now)
+			snapshot, err := buildSignedZone(matched.Name, matched.Records, config, matched.serial, now, s.localAutoTTL)
 			if err != nil {
 				matched.mx.Unlock()
 
@@ -79,7 +79,13 @@ func (s *Storage) LookupDNS(request *dns.Msg) (*dns.Msg, bool, error) {
 			exists = true
 
 			if record.GetRR() != nil && (record.GetRR().Header().Rrtype == question.Qtype || question.Qtype == dns.TypeANY) {
-				message.Answer = append(message.Answer, dns.Copy(record.GetRR()))
+				answer := dns.Copy(record.GetRR())
+
+				if record.TTL == 1 {
+					answer.Header().Ttl = s.localAutoTTL
+				}
+
+				message.Answer = append(message.Answer, answer)
 			}
 		}
 	}

@@ -42,6 +42,8 @@ dns:
   port: 531
   # allow ANY queries (default: false)
   allow_any_query: false
+  # local TTL in seconds for records set to auto (default: 600)
+  local_auto_ttl: 600
   # optional hostname reserved for DoH; all other HTTP requests on this host are rejected
   domain: ""
   # optional ip fallback resolver for unknown queries (default: "9.9.9.9")
@@ -55,6 +57,8 @@ Set `dns.domain` to a hostname such as `dns.example.com` (without a scheme, port
 Matching uses the HTTP `Host` header, ignoring case, an optional port and a trailing dot. It matches only the configured hostname, not its subdomains. When using a reverse proxy, preserve the original `Host` header; `Forwarded` and `X-Forwarded-Host` do not override it. Use another hostname for the panel and for slave `master.address` replication URLs.
 
 Both nodes refuse ANY queries by default over DNS and DoH, including queries for local zones and the local hostname. Set `dns.allow_any_query: true` on a node to allow them. Forwarded responses use a per-node LRU cache capped at 10,000 entries and 32 MiB of response data, with decreasing TTLs and SOA-based negative caching. Local answers take precedence and are not cached. Concurrent identical forwarded queries share one upstream request; upstream failures suppress repeat attempts for that query for one second. Client-specific EDNS options (including ECS and cookies), signed requests and transfers bypass caching and coalescing.
+
+Records with TTL `1` (auto) use `dns.local_auto_ttl` when answered locally, defaulting to 600 seconds (10 minutes). Set this in each node's `config.yml` or `slave.yml` and restart to apply it. Explicit record TTLs, including `0`, are preserved; stored records and Cloudflare synchronization retain the auto marker.
 
 ### Resolving the local hostname
 
