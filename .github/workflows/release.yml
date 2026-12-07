@@ -92,20 +92,45 @@ jobs:
           https://wiese2.org/pki/issuing.pem
           https://wiese2.org/pki/root.pem
 
+    - name: Build ACME Hook
+      id: acme-hook
+      uses: coalaura/build@v1
+      with:
+        os: ${{ matrix.goos }}
+        arch: ${{ matrix.goarch }}
+        generate: false
+        package: ./cmd/acme-hook
+        output: bin/${{ env.project_name }}-acme-hook${{ matrix.goos == 'windows' && '.exe' || '' }}
+        go-flags: |
+          -ldflags=-X main.Version=${{ github.ref_name }}
+
+    - name: Sign ACME Hook
+      id: sign-acme-hook
+      uses: coalaura/sign@v1
+      with:
+        path: ${{ steps.acme-hook.outputs.path }}
+        key: ${{ secrets.COALAURA_PFX }}
+        passphrase: ${{ secrets.COALAURA_PFX_PASSWORD }}
+        chain: |
+          https://wiese2.org/pki/issuing.pem
+          https://wiese2.org/pki/root.pem
+
     - name: Package Archive
       shell: bash
       env:
         SIGNED_BINARY: ${{ steps.sign.outputs.path }}
         SLAVE_BINARY: ${{ steps.sign-slave.outputs.path }}
+        ACME_HOOK_BINARY: ${{ steps.sign-acme-hook.outputs.path }}
       run: |
         cp -r public bin/public
         cd bin
         BINARY="$(basename "$SIGNED_BINARY")"
         SLAVE="$(basename "$SLAVE_BINARY")"
+        ACME_HOOK="$(basename "$ACME_HOOK_BINARY")"
         if [[ "${{ matrix.goos }}" == "windows" ]]; then
-          zip -r "${{ env.project_name }}-${{ matrix.goos }}-${{ matrix.goarch }}.zip" "$BINARY" "$SLAVE" public
+          zip -r "${{ env.project_name }}-${{ matrix.goos }}-${{ matrix.goarch }}.zip" "$BINARY" "$SLAVE" "$ACME_HOOK" public
         else
-          tar czf "${{ env.project_name }}-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" "$BINARY" "$SLAVE" public
+          tar czf "${{ env.project_name }}-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" "$BINARY" "$SLAVE" "$ACME_HOOK" public
         fi
 
     - name: Upload Artifact

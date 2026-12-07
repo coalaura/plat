@@ -414,6 +414,7 @@ func cloneZone(zone *Zone) *Zone {
 		Records: maps.Clone(zone.Records),
 		dnssec:  zone.dnssec,
 		serial:  zone.serial,
+		acme:    maps.Clone(zone.acme),
 	}
 }
 

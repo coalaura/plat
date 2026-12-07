@@ -102,6 +102,51 @@ Before disabling DNSSEC, remove the parent DS and allow its cached copies to exp
 
 Authenticated management endpoints are `GET /-/{zone}/dnssec` and `PUT /-/{zone}/dnssec`. GET accepts `?provider=plat` or `?provider=cloudflare` to inspect a provider. PUT accepts `enabled`, `provider`, `algorithm`, `nameservers` and `parent_ds_removed`; `algorithm` is an optional number (`8`, `10`, `13`, `14`, `15`, `16` or `18`) for plat signing. Omitting it preserves the retained key's algorithm or defaults to Ed25519 (15) for a new key. Cloudflare manages its own algorithm and rejects an explicit selection. Private signing keys are never returned by the API.
 
+## Certbot DNS-01 renewal
+
+`plat-acme-hook` connects Certbot's manual DNS hooks to locally hosted plat zones. Install it on the machine that runs Certbot and terminates HTTPS; release archives include the executable, or build it with `go build -o plat-acme-hook ./cmd/acme-hook`. Certbot manages certificate files and its renewal schedule. Public nameserver delegation must point to plat master/slave servers reachable on UDP and TCP port 53.
+
+Generate a dedicated credential with `plat-acme-hook keygen`. Put the printed `token_sha256` in the master's `config.yml`, allow each exact challenge name and restart plat:
+
+```yml
+acme:
+  credentials:
+    - id: web-server
+      token_sha256: "<token_sha256 from keygen>"
+      names:
+        - _acme-challenge.example.com
+        - _acme-challenge.www.example.com
+```
+
+`example.com` and `*.example.com` both use `_acme-challenge.example.com`. Names are exact allowlist entries, not subtree permissions. Credentials can create DNS-01 TXT values at those names and remove their own challenges; they cannot use the management API. Keep credential IDs stable when rotating tokens so cleanup can still identify their challenges.
+
+On the Certbot machine, save the printed `token` in `/etc/plat-acme.yml` and run `chmod 600 /etc/plat-acme.yml`:
+
+```yml
+url: https://plat.example.com
+token: "<token from keygen>"
+resolver: "9.9.9.9:53"
+propagation_timeout: 2h
+```
+
+The URL must reach the master's management host through trusted HTTPS, not a slave or the hostname reserved by `dns.domain`. An existing working HTTPS endpoint is required to bootstrap renewal. Use a public recursive resolver accessible from the Certbot machine; the hook also queries authoritative servers directly. `propagation_timeout` accepts Go durations up to `12h`; raise it if existing TXT or negative-cache TTLs exceed the default timeout. CNAME-based challenge delegation and Cloudflare-managed zones are not supported by this hook.
+
+With `plat-acme-hook` installed at `/usr/local/bin/plat-acme-hook`, request a certificate:
+
+```sh
+sudo certbot certonly --manual --preferred-challenges dns \
+  --manual-auth-hook '/usr/local/bin/plat-acme-hook auth -config /etc/plat-acme.yml' \
+  --manual-cleanup-hook '/usr/local/bin/plat-acme-hook cleanup -config /etc/plat-acme.yml' \
+  --deploy-hook 'systemctl reload nginx' \
+  -d example.com -d '*.example.com'
+```
+
+Adapt the deploy hook to your HTTPS server and use Certbot's renewal timer or cron job. Certbot saves these hooks for subsequent `certbot renew` runs; verify the setup with `sudo certbot renew --dry-run`. The auth hook prints only its challenge ID to stdout, which Certbot supplies as `CERTBOT_AUTH_OUTPUT` to cleanup; diagnostics go to stderr.
+
+Each challenge is a separate TXT record with a 60-second TTL, so wildcard/apex validation and concurrent renewals preserve each other's values and existing TXT records. Ownership and a 24-hour expiry are committed with the records and survive restarts. Cleanup is idempotent and removes only its owned challenge; abandoned challenges expire on startup or the next minute's sweep. Each credential is limited to 100 live challenges. In a cluster, commits replicate asynchronously: the hook discovers public nameservers, checks all reachable addresses for each nameserver, waits out the previous positive or SOA negative-cache lifetime after they all serve the value, then confirms it through the public resolver. Every discovered nameserver must have at least one reachable address.
+
+The scoped API accepts `POST /-/acme/challenges` with `Authorization: Bearer <token>`, a unique `Idempotency-Key` (letters, digits, hyphens or underscores; up to 128 characters) and JSON `{"name":"_acme-challenge.example.com","value":"<DNS-01 digest>"}`. It returns `{"id":"local-...","expires_at":"..."}`. Retrying the same key and payload returns the existing live challenge; reusing it for different data is rejected. `DELETE /-/acme/challenges/{id}` uses the same credential. The hook generates one key per auth invocation and reuses it across HTTP retries.
+
 ## Clustering
 
 Use the separate `plat-slave` binary for read-only DNS replicas with their own HTTPS termination. Each binary generates its own certificates and private keys on first start; authorize replication by exchanging only the public certificates. Replication shares the master's existing HTTP/HTTPS port through an end-to-end authenticated WebSocket tunnel, so no extra replication port or firewall rule is needed. See [master/slave setup](docs/clustering.md) for the first-run steps, configuration, checkpoint recovery and asynchronous replication guarantees. Existing standalone deployments require no cluster configuration.

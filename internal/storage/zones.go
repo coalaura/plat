@@ -17,15 +17,17 @@ type Zone struct {
 	signed *SignedZone
 	serial uint32
 	state  *ZoneState
+	acme   map[string]acmeLease
 }
 
 type zoneData struct {
-	ID      string        `yaml:"id"`
-	Name    string        `yaml:"name"`
-	Records []Record      `yaml:"records"`
-	Serial  uint32        `yaml:"dns_serial,omitempty"`
-	DNSSEC  *DNSSECConfig `yaml:"dnssec,omitempty"`
-	Managed bool          `yaml:"dnssec_managed,omitempty"`
+	ID      string               `yaml:"id"`
+	Name    string               `yaml:"name"`
+	Records []Record             `yaml:"records"`
+	Serial  uint32               `yaml:"dns_serial,omitempty"`
+	DNSSEC  *DNSSECConfig        `yaml:"dnssec,omitempty"`
+	Managed bool                 `yaml:"dnssec_managed,omitempty"`
+	ACME    map[string]acmeLease `yaml:"acme,omitempty"`
 }
 
 func (z *Zone) MatchesName(name string) bool {
@@ -66,6 +68,7 @@ func (z *Zone) ZoneData() zoneData {
 		Serial:  z.serial,
 		DNSSEC:  z.dnssec,
 		Managed: true,
+		ACME:    z.acme,
 	}
 }
 
@@ -81,6 +84,7 @@ func (z *Zone) UnmarshalYAML(unmarshal func(any) error) error {
 	z.Name = data.Name
 	z.serial = data.Serial
 	z.dnssec = data.DNSSEC
+	z.acme = data.ACME
 	z.Records = make(map[string]*Record, len(data.Records))
 
 	for _, rec := range data.Records {

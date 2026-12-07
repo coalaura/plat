@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"plat/internal/acme"
 	"plat/internal/dnsserver"
 	"plat/internal/replication"
 	"strconv"
@@ -33,6 +34,7 @@ type Config struct {
 	Cloudflare ConfigCloudflare         `yaml:"cloudflare"`
 	DNS        ConfigDNS                `yaml:"dns"`
 	Cluster    replication.MasterConfig `yaml:"cluster,omitempty"`
+	ACME       acme.Config              `yaml:"acme,omitempty"`
 }
 
 func (c *Config) Validate() error {
@@ -83,7 +85,7 @@ func (c *Config) Validate() error {
 		}
 	}
 
-	return nil
+	return c.ACME.Validate()
 }
 
 func (c *Config) Addr() string {

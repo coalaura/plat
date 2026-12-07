@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"plat/internal/acme"
 	"plat/internal/replication"
+	"time"
 
 	"github.com/coalaura/plain"
 	"github.com/go-chi/chi/v5"
@@ -36,6 +38,11 @@ func main() {
 
 	clusterContext, stopCluster := context.WithCancel(context.Background())
 	defer stopCluster()
+
+	err = storage.ExpireACMEChallenges(time.Now())
+	log.MustFail(err)
+
+	go expireACMEChallenges(clusterContext, storage)
 
 	if storage.Client() != nil {
 		log.Println("Fetching zones from Cloudflare...")
@@ -83,6 +90,8 @@ func main() {
 	}
 
 	r.Get("/nic/update", HandleDynDNSUpdate(storage))
+	r.Post(acme.ChallengePath, HandleACMEChallenge(config, storage))
+	r.Delete(acme.ChallengePath+"/{challenge}", HandleACMEChallenge(config, storage))
 
 	r.Get("/-/info", func(w http.ResponseWriter, r *http.Request) {
 		var (
