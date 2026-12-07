@@ -95,18 +95,21 @@ func main() {
 
 	r.Get("/-/info", func(w http.ResponseWriter, r *http.Request) {
 		var (
-			authenticated = isAuthenticated(config, r)
-			zones         map[string]string
+			authenticated   = isAuthenticated(config, r)
+			zones           map[string]string
+			cloudflareZones map[string]string
 		)
 
 		if authenticated {
 			zones = storage.GetZones()
+			cloudflareZones = storage.GetCloudflareZones()
 		}
 
 		okay(w, map[string]any{
-			"authenticated": authenticated,
-			"cloudflare":    storage.Client() != nil,
-			"zones":         zones,
+			"authenticated":    authenticated,
+			"cloudflare":       storage.Client() != nil,
+			"zones":            zones,
+			"cloudflare_zones": cloudflareZones,
 		})
 	})
 

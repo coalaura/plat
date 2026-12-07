@@ -40,7 +40,7 @@ func HandleProtectEmail(storage *Storage) http.HandlerFunc {
 			return
 		}
 
-		if storage.Client() != nil && !isLocalZoneID(zoneID) {
+		if storage.Client() != nil && !storage.IsLocalZone(zoneID) {
 			err = storage.FetchRecords(zoneID)
 			if err != nil {
 				abort(w, http.StatusInternalServerError, err.Error())

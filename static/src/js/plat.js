@@ -92,6 +92,7 @@ const state = {
 	theme: localStorage.getItem("plat-theme") || "dark",
 	authenticated: false,
 	cloudflare: false,
+	cloudflareZones: {},
 	zones: {},
 	activeZone: "",
 	records: [],
@@ -564,7 +565,7 @@ function activeZoneName() {
 }
 
 function activeZoneIsLocal() {
-	return state.activeZone.startsWith("local-");
+	return Boolean(state.activeZone) && !state.cloudflareZones[state.activeZone];
 }
 
 function zoneFromHash() {
@@ -947,7 +948,7 @@ async function api(path, options = {}) {
 	return payload;
 }
 
-async function checkInfo() {
+async function loadZoneInfo() {
 	const info = await api("/-/info");
 
 	state.authenticated = Boolean(info?.authenticated);
@@ -956,6 +957,11 @@ async function checkInfo() {
 	const zones = info?.zones;
 
 	state.zones = zones && typeof zones === "object" && !Array.isArray(zones) ? zones : {};
+	state.cloudflareZones = info?.cloudflare_zones || {};
+}
+
+async function checkInfo() {
+	await loadZoneInfo();
 
 	if (!state.authenticated) {
 		state.activeZone = "";
@@ -1060,12 +1066,15 @@ async function refreshZoneFromCloudflare() {
 
 		state.records = Array.isArray(records) ? records : [];
 
-		setStatus("Zone refreshed from Cloudflare.", false);
+		await loadZoneInfo();
+
+		setStatus(activeZoneIsLocal() ? "Zone is no longer available in Cloudflare and was converted to local. Existing records have been kept." : "Zone refreshed from Cloudflare.", false);
 	} catch (err) {
 		setStatus(err.message, true);
 	} finally {
 		state.syncingRecords = false;
 
+		renderZones();
 		renderRecords();
 	}
 }
@@ -1085,7 +1094,7 @@ async function fetchAllZonesFromCloudflare() {
 
 	setFetchAllLog("Started full zone sync.");
 
-	const skippedZones = [];
+	const convertedZones = [];
 
 	try {
 		let lastIndex = 0,
@@ -1109,13 +1118,14 @@ async function fetchAllZonesFromCloudflare() {
 				return;
 			}
 
-			if (message.status === "skipped") {
+			if (message.status === "converted") {
 				const label = message.name || zoneDisplay(String(message.zone || "")),
-					warning = `${label}: ${message.error || "Zone is no longer accessible in Cloudflare. Existing records have been kept."}`;
+					notice = `${label}: converted to a local zone. Existing records have been kept.`;
 
-				skippedZones.push(warning);
+				delete state.cloudflareZones[message.zone];
+				convertedZones.push(notice);
 
-				setFetchAllLog(warning, "error");
+				setFetchAllLog(notice);
 
 				return;
 			}
@@ -1139,11 +1149,11 @@ async function fetchAllZonesFromCloudflare() {
 			await loadZone(state.activeZone);
 		}
 
-		if (skippedZones.length) {
-			const summary = `Sync completed with ${skippedZones.length} skipped zone${skippedZones.length === 1 ? "" : "s"}. Existing records have been kept.`;
+		if (convertedZones.length) {
+			const summary = `Sync completed. ${convertedZones.length} zone${convertedZones.length === 1 ? "" : "s"} converted to local. Existing records have been kept.`;
 
-			setFetchAllResult("error", summary, skippedZones.join("\n\n"));
-			setStatus(summary, true);
+			setFetchAllResult("ok", summary, convertedZones.join("\n\n"));
+			setStatus(summary, false);
 		} else {
 			setFetchAllResult("ok", "All zones synchronized.", "Completed successfully.");
 			setStatus("All zones synchronized.", false);
@@ -1153,7 +1163,7 @@ async function fetchAllZonesFromCloudflare() {
 			setFetchAllResult("error", "Fetch-all canceled.", "Request canceled by user.");
 			setStatus("Fetch-all canceled.", false);
 		} else {
-			const details = [...skippedZones, err.message || "Sync failed."].join("\n\n");
+			const details = [...convertedZones, err.message || "Sync failed."].join("\n\n");
 
 			setFetchAllResult("error", "Fetch-all failed.", details);
 			setStatus(err.message || "Sync failed.", true);
@@ -1663,7 +1673,7 @@ async function openDNSSECModal() {
 
 		providerLabel.textContent = "Signing provider";
 
-		for (const [value, label] of [["plat", "Plat (recommended)"], ...(!zoneId.startsWith("local-") && state.cloudflare ? [["cloudflare", "Cloudflare"]] : [])]) {
+		for (const [value, label] of [["plat", "Plat (recommended)"], ...(state.cloudflareZones[zoneId] && state.cloudflare ? [["cloudflare", "Cloudflare"]] : [])]) {
 			const option = make("option");
 
 			option.value = value;
@@ -2529,14 +2539,27 @@ function createZones() {
 	panel.append(top, list);
 
 	for (const [zoneId, zoneName] of zoneEntries()) {
-		const button = make("button", "zone-item", zoneId === state.activeZone ? "active" : "");
+		const button = make("button", "zone-item", zoneId === state.activeZone ? "active" : ""),
+			label = make("span", "zone-name");
 
 		button.type = "button";
 		button.disabled = zoneSelectionIsBusy();
 		button.dataset.zoneId = zoneId;
-		button.textContent = zoneDisplay(zoneName);
+		label.textContent = zoneDisplay(zoneName);
+		button.append(label);
 		button.title = `${zoneDisplay(zoneName)} (${zoneId})`;
 		button.addEventListener("click", () => onZoneClick(zoneId));
+
+		if (state.cloudflareZones[zoneId]) {
+			const icon = make("img", "zone-cloudflare");
+
+			icon.src = "/cloudflare.svg";
+			icon.alt = "Cloudflare synced";
+			icon.title = "Cloudflare synced zone";
+			icon.width = 20;
+			icon.height = 14;
+			button.append(icon);
+		}
 
 		list.append(button);
 	}
@@ -3450,6 +3473,7 @@ function onLogoutClick() {
 	state.token = "";
 	state.authenticated = false;
 	state.cloudflare = false;
+	state.cloudflareZones = {};
 	state.zones = {};
 	state.activeZone = "";
 	state.records = [];
@@ -3493,9 +3517,9 @@ async function onReloadZonesClick() {
 	renderZones();
 
 	try {
-		const zones = await api("/-/zones", { method: "PATCH" });
+		await api("/-/zones", { method: "PATCH" });
 
-		state.zones = zones && typeof zones === "object" && !Array.isArray(zones) ? zones : {};
+		await loadZoneInfo();
 
 		if (!Object.keys(state.zones).length) {
 			state.activeZone = "";
@@ -3525,6 +3549,7 @@ async function onReloadZonesClick() {
 		state.reloadingZones = false;
 
 		renderZones();
+		renderRecords();
 	}
 }
 

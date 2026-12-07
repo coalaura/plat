@@ -13,16 +13,14 @@ type DNSSECRequest = storage.DNSSECRequest
 type DNSServer = dnsserver.DNSServer
 
 var (
-	errInvalidZoneName           = storage.ErrInvalidZoneName
-	errZoneExists                = storage.ErrZoneExists
-	errLocalZoneNotFound         = storage.ErrLocalZoneNotFound
-	errZoneAssigned              = storage.ErrZoneAssigned
-	errCloudflareZoneUnavailable = storage.ErrCloudflareZoneUnavailable
-	errDynDNSUserNotFound        = storage.ErrDynDNSUserNotFound
-	isLocalZoneID                = storage.IsLocalZoneID
-	unavailableCloudflareZone    = storage.UnavailableCloudflareZone
-	HandleDynDNSUpdate           = storage.HandleDynDNSUpdate
-	NewDoHRequest                = dnsserver.NewDoHRequest
+	errInvalidZoneName    = storage.ErrInvalidZoneName
+	errZoneExists         = storage.ErrZoneExists
+	errLocalZoneNotFound  = storage.ErrLocalZoneNotFound
+	errZoneAssigned       = storage.ErrZoneAssigned
+	errDynDNSUserNotFound = storage.ErrDynDNSUserNotFound
+	isLocalZoneID         = storage.IsLocalZoneID
+	HandleDynDNSUpdate    = storage.HandleDynDNSUpdate
+	NewDoHRequest         = dnsserver.NewDoHRequest
 )
 
 func LoadStorage(config *Config) (*Storage, error) {

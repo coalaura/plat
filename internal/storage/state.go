@@ -28,6 +28,7 @@ type ZoneState struct {
 	Version int           `json:"version"`
 	ID      string        `json:"id"`
 	Name    string        `json:"name"`
+	Local   bool          `json:"local,omitempty"`
 	Serial  uint32        `json:"serial"`
 	Records []Record      `json:"records"`
 	DNSSEC  *DNSSECConfig `json:"dnssec,omitempty"`
@@ -214,6 +215,7 @@ func (z *Zone) prepareState() error {
 		Version: StateVersion,
 		ID:      z.ID,
 		Name:    z.Name,
+		Local:   z.Local,
 		Serial:  z.serial,
 		Records: z.RecordsList(),
 		DNSSEC:  cloneDNSSEC(z.dnssec),
@@ -270,7 +272,7 @@ func (state *ZoneState) validate() error {
 			}
 		}
 
-		if config.Provider == "cloudflare" && (isLocalZoneID(state.ID) || len(config.Nameservers) == 0) {
+		if config.Provider == "cloudflare" && (state.Local || isLocalZoneID(state.ID) || len(config.Nameservers) == 0) {
 			return errors.New("invalid Cloudflare DNSSEC state")
 		}
 

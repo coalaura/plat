@@ -117,6 +117,7 @@ func (s *Storage) replicaZones(snapshot Snapshot) (map[string]*Zone, error) {
 		zone := &Zone{
 			ID:      id,
 			Name:    state.Name,
+			Local:   state.Local,
 			serial:  state.Serial,
 			dnssec:  state.DNSSEC,
 			state:   state,

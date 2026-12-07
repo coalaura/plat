@@ -11,6 +11,7 @@ type Zone struct {
 
 	ID      string             `yaml:"id"`
 	Name    string             `yaml:"name"`
+	Local   bool               `yaml:"local,omitempty"`
 	Records map[string]*Record `yaml:"-"`
 
 	dnssec *DNSSECConfig
@@ -23,6 +24,7 @@ type Zone struct {
 type zoneData struct {
 	ID      string               `yaml:"id"`
 	Name    string               `yaml:"name"`
+	Local   bool                 `yaml:"local,omitempty"`
 	Records []Record             `yaml:"records"`
 	Serial  uint32               `yaml:"dns_serial,omitempty"`
 	DNSSEC  *DNSSECConfig        `yaml:"dnssec,omitempty"`
@@ -35,7 +37,7 @@ func (z *Zone) MatchesName(name string) bool {
 }
 
 func (z *Zone) IsLocal() bool {
-	return isLocalZoneID(z.ID)
+	return z.Local || isLocalZoneID(z.ID)
 }
 
 func (z *Zone) RecordsList() []Record {
@@ -64,6 +66,7 @@ func (z *Zone) ZoneData() zoneData {
 	return zoneData{
 		ID:      z.ID,
 		Name:    z.Name,
+		Local:   z.Local,
 		Records: z.RecordsList(),
 		Serial:  z.serial,
 		DNSSEC:  z.dnssec,
@@ -82,6 +85,7 @@ func (z *Zone) UnmarshalYAML(unmarshal func(any) error) error {
 
 	z.ID = data.ID
 	z.Name = data.Name
+	z.Local = data.Local
 	z.serial = data.Serial
 	z.dnssec = data.DNSSEC
 	z.acme = data.ACME

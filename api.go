@@ -53,13 +53,7 @@ func HandleFetchRecords(storage *Storage) http.HandlerFunc {
 
 		err = storage.FetchRecords(zone)
 		if err != nil {
-			status := http.StatusInternalServerError
-
-			if errors.Is(err, errCloudflareZoneUnavailable) {
-				status = http.StatusConflict
-			}
-
-			abort(w, status, err.Error())
+			abort(w, http.StatusInternalServerError, err.Error())
 
 			return
 		}
@@ -173,19 +167,13 @@ func HandleFetchAllRecords(storage *Storage) http.HandlerFunc {
 			availableIDs[zone.ID] = struct{}{}
 		}
 
-		zones := storage.GetZones()
-
-		for zone := range zones {
-			if isLocalZoneID(zone) {
-				delete(zones, zone)
-			}
-		}
+		zones := storage.GetCloudflareZones()
 
 		var (
-			index   = 1
-			total   = len(zones)
-			ctx     = r.Context()
-			skipped int
+			index     = 1
+			total     = len(zones)
+			ctx       = r.Context()
+			converted int
 		)
 
 		for zone, name := range zones {
@@ -205,24 +193,10 @@ func HandleFetchAllRecords(storage *Storage) http.HandlerFunc {
 			if _, available := availableIDs[zone]; available {
 				err = storage.FetchRecords(zone)
 			} else {
-				err = unavailableCloudflareZone(zone, name)
+				err = storage.ConvertZoneToLocal(zone)
 			}
 
 			if err != nil {
-				if errors.Is(err, errCloudflareZoneUnavailable) {
-					writeNDJson(w, flusher, map[string]string{
-						"status": "skipped",
-						"zone":   zone,
-						"name":   name,
-						"error":  err.Error(),
-					})
-
-					skipped++
-					index++
-
-					continue
-				}
-
 				writeNDJson(w, flusher, map[string]string{
 					"status": "failed",
 					"zone":   zone,
@@ -232,13 +206,23 @@ func HandleFetchAllRecords(storage *Storage) http.HandlerFunc {
 				return
 			}
 
+			if storage.IsLocalZone(zone) {
+				writeNDJson(w, flusher, map[string]string{
+					"status": "converted",
+					"zone":   zone,
+					"name":   name,
+				})
+
+				converted++
+			}
+
 			index++
 		}
 
 		writeNDJson(w, flusher, map[string]any{
-			"status":  "done",
-			"synced":  total - skipped,
-			"skipped": skipped,
+			"status":    "done",
+			"synced":    total - converted,
+			"converted": converted,
 		})
 	}
 }

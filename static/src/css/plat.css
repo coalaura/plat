@@ -432,6 +432,9 @@ textarea {
 }
 
 .zone-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	text-align: left;
 	padding: 7px 8px;
 	border: 1px solid var(--line);
@@ -454,6 +457,18 @@ textarea {
 .zone-item.active {
 	border-color: var(--accent);
 	background: var(--accent-soft);
+}
+
+.zone-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.zone-cloudflare {
+	flex-shrink: 0;
+	width: 20px;
+	height: 14px;
 }
 
 .records {

@@ -121,6 +121,59 @@ func (s *Storage) GetRecords(zoneID string) ([]Record, error) {
 	return zone.RecordsList(), nil
 }
 
+func (s *Storage) GetCloudflareZones() map[string]string {
+	s.mx.RLock()
+	defer s.mx.RUnlock()
+
+	zones := make(map[string]string, len(s.zones))
+
+	for id, zone := range s.zones {
+		if !zone.IsLocal() {
+			zones[id] = zone.Name
+		}
+	}
+
+	return zones
+}
+
+func (s *Storage) IsLocalZone(zoneID string) bool {
+	s.mx.RLock()
+	defer s.mx.RUnlock()
+
+	zone := s.zones[zoneID]
+
+	return zone != nil && zone.IsLocal()
+}
+
+// ConvertZoneToLocal is called only after a successful Cloudflare listing confirms absence.
+func (s *Storage) ConvertZoneToLocal(zoneID string) error {
+	s.commitMu.Lock()
+	defer s.commitMu.Unlock()
+
+	return s.convertZoneToLocalLocked(zoneID)
+}
+
+func (s *Storage) convertZoneToLocalLocked(zoneID string) error {
+	zone := cloneZone(s.zones[zoneID])
+	if zone == nil {
+		return fmt.Errorf("unknown zone %q", zoneID)
+	}
+
+	if zone.IsLocal() {
+		return nil
+	}
+
+	// Keep IDs stable for DynDNS assignments, ACME leases and existing API callers.
+	zone.Local = true
+	zone.serial = zone.nextSerial()
+
+	if zone.dnssec != nil && zone.dnssec.Provider == "cloudflare" {
+		zone.dnssec = nil
+	}
+
+	return s.commitZone(zoneID, zone, Event{Kind: "replace"})
+}
+
 func (s *Storage) GetRecord(zoneID, id string) (*Record, error) {
 	s.mx.RLock()
 	zone := s.zones[zoneID]
@@ -246,11 +299,32 @@ func (s *Storage) FetchZones() error {
 		return err
 	}
 
+	available := make(map[string]struct{}, len(zones))
+
+	for _, zone := range zones {
+		available[zone.ID] = struct{}{}
+	}
+
+	for id, zone := range s.zones {
+		if zone.IsLocal() {
+			continue
+		}
+
+		if _, exists := available[id]; exists {
+			continue
+		}
+
+		err = s.convertZoneToLocalLocked(id)
+		if err != nil {
+			return err
+		}
+	}
+
 	for _, zone := range zones {
 		conflict := false
 
 		for _, existing := range s.zones {
-			if existing.IsLocal() && strings.EqualFold(existing.Name, zone.Name) {
+			if existing.IsLocal() && (existing.ID == zone.ID || strings.EqualFold(existing.Name, zone.Name)) {
 				conflict = true
 
 				break
@@ -296,6 +370,10 @@ func (s *Storage) FetchRecords(zoneID string) error {
 
 	records, err := s.client.GetRecords(context.Background(), zone.ID, zone.Name)
 	if err != nil {
+		if errors.Is(err, errCloudflareZoneUnavailable) {
+			return s.convertZoneToLocalLocked(zoneID)
+		}
+
 		return err
 	}
 
@@ -411,6 +489,7 @@ func cloneZone(zone *Zone) *Zone {
 	return &Zone{
 		ID:      zone.ID,
 		Name:    zone.Name,
+		Local:   zone.Local,
 		Records: maps.Clone(zone.Records),
 		dnssec:  zone.dnssec,
 		serial:  zone.serial,
