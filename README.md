@@ -6,7 +6,7 @@
 
 Download a pre-built release from the [releases page](https://github.com/coalaura/plat/releases/latest).
 
-Building from source requires Go 1.27 or later for standard-library ML-DSA support.
+Building from source requires Go 1.27.5 or later for standard-library post-quantum replication TLS.
 
 ![Records view](.github/records.png)
 *Browse zones and records in one view.*
@@ -152,6 +152,8 @@ Each challenge is a separate TXT record with a 60-second TTL, so wildcard/apex v
 The scoped API accepts `POST /-/acme/challenges` with `Authorization: Bearer <token>`, a unique `Idempotency-Key` (letters, digits, hyphens or underscores; up to 128 characters) and JSON `{"name":"_acme-challenge.example.com","value":"<DNS-01 digest>"}`. It returns `{"id":"local-...","expires_at":"..."}`. Retrying the same key and payload returns the existing live challenge; reusing it for different data is rejected. `DELETE /-/acme/challenges/{id}` uses the same credential. The hook generates one key per auth invocation and reuses it across HTTP retries.
 
 ## Clustering
+
+Private replication uses TLS 1.3 with standalone ML-KEM-1024 and mutual ML-DSA authentication by default. **Existing Ed25519 clusters:** follow the [migration steps](docs/clustering.md#migrating-an-ed25519-cluster) before upgrading. Existing keys and certificate pins are never automatically replaced.
 
 Use the separate `plat-slave` binary for read-only DNS replicas with their own HTTPS termination. Each binary generates its own certificates and private keys on first start; authorize replication by exchanging only the public certificates. Replication shares the master's existing HTTP/HTTPS port through an end-to-end authenticated WebSocket tunnel, so no extra replication port or firewall rule is needed. See [master/slave setup](docs/clustering.md) for the first-run steps, configuration, checkpoint recovery and asynchronous replication guarantees. Existing standalone deployments require no cluster configuration.
 

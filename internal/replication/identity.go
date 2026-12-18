@@ -1,7 +1,7 @@
 package replication
 
 import (
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -88,7 +88,7 @@ func (f TLSFiles) EnsureCertificate(names []string, usage x509.ExtKeyUsage) (boo
 		return false, err
 	}
 
-	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	privateKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
 	if err != nil {
 		return false, err
 	}
@@ -123,7 +123,7 @@ func (f TLSFiles) EnsureCertificate(names []string, usage x509.ExtKeyUsage) (boo
 		}
 	}
 
-	certificate, err := x509.CreateCertificate(rand.Reader, template, template, publicKey, privateKey)
+	certificate, err := x509.CreateCertificate(rand.Reader, template, template, privateKey.Public(), privateKey)
 	if err != nil {
 		return false, err
 	}

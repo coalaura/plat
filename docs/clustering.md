@@ -17,13 +17,41 @@ Copy only public `.crt` files over a trusted channel, **never `.key` files**. No
 
 ## Certificates and trust
 
-Generated identities are self-signed Ed25519 certificates valid for ten years. Existing certificate/key pairs are reused on restart. A partial, corrupt or mismatched pair causes startup to fail without overwriting it; restore the original pair from backup. Certificates are never silently renewed, because changing them would invalidate the copies trusted by peers. To rotate an identity, stop that node, move both old files aside, restart to generate a new pair and exchange the new public certificate before reconnecting. Expired certificates are rejected during TLS verification.
+Generated identities are self-signed ML-DSA-44 certificates valid for ten years. Existing certificate/key pairs are reused on restart. A partial, corrupt or mismatched pair causes startup to fail without overwriting it; restore the original pair from backup. Certificates are never silently renewed, because changing them would invalidate the copies trusted by peers. To rotate an identity, stop that node, move both old files aside, restart to generate a new pair and exchange the new public certificate before reconnecting. Expired certificates are rejected during TLS verification.
 
-Replication always uses verified, mutually authenticated TLS 1.3 with ALPN `plat-replication/1`, carried inside a binary WebSocket connection. This inner TLS session remains end-to-end encrypted and authenticated even over plain HTTP or through an HTTPS-terminating reverse proxy. Each side verifies the certificate normally **and** pins the exact copied peer certificate. There is no trust-on-first-use or disabled verification. The generated master certificate and the slave's verification always use the fixed logical DNS identity `plat-master`, independently of the hostname or IP address in `master.address`.
+The inner replication connection always requires TLS 1.3, standalone ML-KEM-1024 key exchange and ALPN `plat-replication/1`. It has no classical or hybrid key exchange fallback. Strict mode (the default) requires ML-DSA keys and certificate signatures on both nodes, even for pinned peers. Each connection performs a full mutual TLS handshake inside the binary WebSocket tunnel. This policy applies only to replication, independently of public HTTPS and DNSSEC.
+
+Each side verifies the certificate normally, including validity and server or client authentication usage, **and** pins the exact copied peer certificate. There is no trust-on-first-use or disabled verification. The generated master certificate and the slave's verification always use the fixed logical DNS identity `plat-master`, independently of the hostname or IP address in `master.address`.
 
 The copied certificates in `master.trusted_master` and `cluster.trusted_clients` are both trust anchors and exact certificate pins. Replication identities are generated automatically; no separate CA file or configurable server name is needed. nginx's outer HTTPS certificate is verified separately against the URL hostname using the slave's OS root CA trust store, so public certificates such as Let's Encrypt belong on the reverse proxy.
 
 New keys, certificates, checkpoints and master data files use mode 0600 on Unix and a protected service-account/SYSTEM DACL on Windows. Keep their directories restricted to the service account as well. Trusted slaves receive the authoritative DNSSEC private signing keys.
+
+### Migrating an Ed25519 cluster
+
+Plan a coordinated upgrade of both binaries (Go 1.27.5 or newer). Older nodes may not offer standalone ML-KEM-1024. With the default settings an enabled node with a local Ed25519 identity fails startup with migration instructions. A standalone master with replication disabled can keep its existing pair until replication is enabled.
+
+1. Back up the configuration, identities and trust files on each node. To keep the current pins working while rotating, merge the settings below into the existing YAML on **both** sides when deploying the new binaries. Restart and confirm synchronization. This temporarily accepts Ed25519 as well as ML-DSA for local and pinned peer identities. Authentication is not post-quantum while either side uses Ed25519. Key exchange and pin checks remain mandatory.
+2. Rotate slaves one at a time. Stop the slave, set `master.tls.certificate` and `master.tls.key` to two new, unused paths and restart to generate the pair. Copy the new public certificate into `cluster.trusted_clients` under a new filename and restart the master. Confirm that the new fingerprint is synchronized.
+3. Rotate the master using new `cluster.tls.certificate` and `cluster.tls.key` paths. Copy its new public certificate to a new file on each slave, point `master.trusted_master` at that file and restart the slaves. Expect a replication pause until the new pins are in place. Verify each transfer over a trusted channel.
+4. Once all nodes synchronize with their new identities, remove `allow_ed25519` on both sides, move obsolete certificates out of the active trust directory and restart all nodes. Verify synchronization again. Keep the original pairs and pins together in secure backups for rollback.
+
+Master `config.yml` during migration:
+
+```yaml
+cluster:
+  enabled: true
+  tls:
+    allow_ed25519: true
+```
+
+Slave `slave.yml` during migration (keep the existing `master.address`):
+
+```yaml
+master:
+  tls:
+    allow_ed25519: true
+```
 
 ## Master `config.yml`
 
