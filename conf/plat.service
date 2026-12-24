@@ -13,15 +13,13 @@ Group=plat
 WorkingDirectory=/var/dns.example.com
 ExecStart=/var/dns.example.com/plat
 
-StandardOutput=append:/var/dns.example.com/logs/plat.log
-StandardError=append:/var/dns.example.com/logs/plat.log
+StandardOutput=journal
+StandardError=journal
 StandardInput=null
 
 # Filesystem Sandboxing
 ProtectSystem=strict
 ReadOnlyPaths=/var/dns.example.com
-ReadWritePaths=/var/dns.example.com/logs/plat.log
-NoExecPaths=/var/dns.example.com/logs/plat.log
 ReadWritePaths=/var/dns.example.com/data
 NoExecPaths=/var/dns.example.com/data
 NoExecPaths=/tmp /var/tmp -/dev/shm
